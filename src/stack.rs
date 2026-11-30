@@ -1248,20 +1248,7 @@ mod tests {
 
     #[tokio::test]
     async fn blocked_transport_with_pending_ingress_does_not_self_wake() {
-        use std::sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        };
-        use std::task::{Wake, Waker};
-        struct Counter(AtomicUsize);
-        impl Wake for Counter {
-            fn wake(self: Arc<Self>) {
-                self.0.fetch_add(1, Ordering::Relaxed);
-            }
-            fn wake_by_ref(self: &Arc<Self>) {
-                self.0.fetch_add(1, Ordering::Relaxed);
-            }
-        }
+        use std::sync::atomic::Ordering;
         let (socket, _peer) = std::os::unix::net::UnixDatagram::pair().unwrap();
         socket.set_nonblocking(true).unwrap();
         let mut blocked = false;
@@ -1289,8 +1276,7 @@ mod tests {
             driver.device.tx.push_back(vec![0; 1400]);
         }
         driver.device.rx.push_back(vec![0; 20]);
-        let counter = Arc::new(Counter(AtomicUsize::new(0)));
-        let waker = Waker::from(counter.clone());
+        let (counter, waker) = wake_counter();
         let mut context = Context::from_waker(&waker);
         assert!(driver.poll(&mut context).is_pending());
         assert_eq!(
@@ -1304,22 +1290,8 @@ mod tests {
 
     #[tokio::test]
     async fn enobufs_preserves_packets_and_retries_without_readiness_spin() {
-        use std::sync::{
-            Arc,
-            atomic::{AtomicUsize, Ordering},
-        };
-        use std::task::{Wake, Waker};
-        struct Counter(AtomicUsize);
-        impl Wake for Counter {
-            fn wake(self: Arc<Self>) {
-                self.0.fetch_add(1, Ordering::Relaxed);
-            }
-            fn wake_by_ref(self: &Arc<Self>) {
-                self.0.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-        let counter = Arc::new(Counter(AtomicUsize::new(0)));
-        let waker = Waker::from(counter.clone());
+        use std::sync::atomic::Ordering;
+        let (counter, waker) = wake_counter();
         let mut cx = Context::from_waker(&waker);
         let now = Instant::now();
         let original = VecDeque::from([vec![1, 2, 3], vec![4, 5]]);
